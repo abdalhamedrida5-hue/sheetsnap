@@ -1,0 +1,150 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>SheetSnap · لوحة الأكواد</title>
+<style>
+:root{--bg:#0b131b;--card:#121c27;--line:#22303f;--ac:#2fd08a;--bad:#ff6b6b;--mute:#8ba0b3}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:#e8eef4;font-family:system-ui,-apple-system,"Segoe UI",Tahoma,sans-serif}
+.wrap{max-width:820px;margin:0 auto;padding:22px 16px 60px}
+h1{font-size:22px;margin:0 0 4px}
+.sub{color:var(--mute);font-size:14px;margin:0 0 18px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px;margin-bottom:14px}
+label{display:block;font-size:13px;color:var(--mute);margin:10px 0 4px}
+input,select{width:100%;background:#0d1620;border:1px solid var(--line);color:inherit;border-radius:10px;padding:10px 12px;font-size:15px;font-family:inherit}
+button{background:var(--ac);color:#08110c;border:0;border-radius:10px;padding:10px 16px;font-size:15px;font-weight:700;cursor:pointer;font-family:inherit}
+button.ghost{background:transparent;color:var(--mute);border:1px solid var(--line);font-weight:400}
+button:disabled{opacity:.6}
+.row{display:flex;gap:10px;flex-wrap:wrap;margin-top:14px}
+.row>*{flex:1;min-width:120px}
+.msg{font-size:14px;margin-top:10px;min-height:18px}
+.err{color:var(--bad)}.ok{color:var(--ac)}
+.code{font-family:ui-monospace,Menlo,monospace;letter-spacing:1px;font-size:15px}
+table{width:100%;border-collapse:collapse;font-size:13px;margin-top:8px}
+th,td{text-align:start;padding:7px 6px;border-bottom:1px solid var(--line);white-space:nowrap}
+th{color:var(--mute);font-weight:400}
+.tag{font-size:12px;border-radius:20px;padding:2px 9px;background:#203042;color:var(--mute)}
+.tag.on{background:#123a29;color:var(--ac)}
+.tag.off{background:#3a1a1a;color:var(--bad)}
+.copy{background:transparent;border:1px solid var(--line);color:var(--mute);border-radius:8px;padding:3px 8px;font-size:12px;font-weight:400}
+.hint{font-size:12px;color:var(--mute);margin-top:8px;line-height:1.6}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>SheetSnap · لوحة الأكواد</h1>
+  <p class="sub">توليد أكواد Pro اللي بتبيعها في المتجر، ومتابعة مين فعّل إيه.</p>
+
+  <div class="card" id="setup" style="display:none">
+    <div style="font-weight:700">أول مرة: اختار كلمة سر للوحة</div>
+    <div class="hint">اختارها انت ومتنسهاش. مفيش استرجاع من هنا، ولو ضاعت لازم تتصفر من لوحة Cloudflare. 8 حروف على الأقل.</div>
+    <label>كلمة السر</label><input id="pw1" type="password" autocomplete="new-password">
+    <label>تاني مرة</label><input id="pw2" type="password" autocomplete="new-password">
+    <div class="row"><button id="btnInit">حفظ وابدأ</button></div>
+    <div class="msg" id="mSetup"></div>
+  </div>
+
+  <div class="card" id="login" style="display:none">
+    <div style="font-weight:700">دخول اللوحة</div>
+    <label>كلمة السر</label><input id="pw" type="password" autocomplete="current-password">
+    <div class="row"><button id="btnLogin">دخول</button></div>
+    <div class="msg" id="mLogin"></div>
+  </div>
+
+  <div id="panel" style="display:none">
+    <div class="card">
+      <div style="font-weight:700;margin-bottom:6px">كود جديد</div>
+      <div class="row">
+        <div><label>الباقة</label><select id="plan"><option value="m">شهري (31 يوم)</option><option value="y">سنوي (366 يوم)</option></select></div>
+        <div><label>عدد الأجهزة</label><select id="seats"><option value="1">جهاز واحد</option><option value="2">جهازين</option><option value="3">3 أجهزة</option></select></div>
+        <div><label>عدد الأكواد</label><input id="count" type="number" min="1" max="50" value="1"></div>
+      </div>
+      <label>ملاحظة (اسم العميل أو رقم الأوردر)</label><input id="note" maxlength="60" placeholder="مثال: أحمد سمير - أوردر 1024">
+      <div class="row"><button id="btnNew">ولّد الأكواد</button><button class="ghost" id="btnList">حدّث القائمة</button><button class="ghost" id="btnOut">خروج</button></div>
+      <div class="msg" id="mNew"></div>
+      <div id="fresh"></div>
+    </div>
+
+    <div class="card">
+      <div style="font-weight:700;margin-bottom:6px">كل الأكواد</div>
+      <div class="hint">الكود بيبدأ يعدّ من لحظة التفعيل مش من لحظة التوليد. "أجهزة" = عدد الأجهزة اللي فعّلته.</div>
+      <div id="allList" class="msg"></div>
+    </div>
+  </div>
+</div>
+
+<script>
+const API='https://sheetsnap-ai.abdalhamedrida5.workers.dev';
+const $=id=>document.getElementById(id);
+let TOK=sessionStorage.getItem('ssadmin')||'';
+function msg(el,t,cls){const m=$(el);m.className='msg '+(cls||'');m.textContent=t||''}
+async function api(body){
+  const r=await fetch(API+'/admin',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(body)});
+  let j={};try{j=await r.json()}catch(e){}
+  return {st:r.status,j};
+}
+const ERR={weak:'كلمة السر قصيرة، 8 حروف على الأقل.',exists:'فيه كلمة سر متسجلة بالفعل. سجّل دخول.',bad_pw:'كلمة السر غلط.',rate:'محاولات كتير. استنى شوية.',unset:'لسه مفيش كلمة سر. اعملها من الأول.',auth:'الجلسة انتهت. سجّل دخول تاني.'};
+const say=j=>ERR[j&&j.code]||(j&&j.error)||'حصلت مشكلة، جرب تاني.';
+function fmt(ts){if(!ts)return '—';const d=new Date(ts);return d.toLocaleDateString('ar-EG')}
+function show(id){['setup','login','panel'].forEach(x=>$(x).style.display=x===id?'':'none')}
+function copyCode(c){
+  navigator.clipboard.writeText(c).then(()=>msg('mNew','اتنسخ: '+c,'ok'),()=>msg('mNew','انسخه بإيدك: '+c,''));
+}
+async function boot(){
+  const {j}=await api({action:'state'});
+  if(!j.hasPassword){show('setup');return}
+  if(TOK){show('panel');load();return}
+  show('login');
+}
+async function init(){
+  const a=$('pw1').value,b=$('pw2').value;
+  if(a!==b)return msg('mSetup','الكلمتين مش زي بعض.','err');
+  const {st,j}=await api({action:'init',pw:a});
+  if(st!==200)return msg('mSetup',say(j),'err');
+  TOK=j.token;sessionStorage.setItem('ssadmin',TOK);show('panel');load();
+}
+async function login(){
+  const {st,j}=await api({action:'login',pw:$('pw').value});
+  if(st!==200)return msg('mLogin',say(j),'err');
+  TOK=j.token;sessionStorage.setItem('ssadmin',TOK);show('panel');load();
+}
+async function makeCodes(){
+  $('btnNew').disabled=true;msg('mNew','بيولّد...');
+  const {st,j}=await api({action:'new',token:TOK,plan:$('plan').value,seats:parseInt($('seats').value,10),count:parseInt($('count').value,10)||1,note:$('note').value});
+  $('btnNew').disabled=false;
+  if(st!==200){msg('mNew',say(j),'err');if(st===401){TOK='';sessionStorage.removeItem('ssadmin');show('login')}return}
+  msg('mNew','اتولد '+j.codes.length+' كود · '+(j.plan==='y'?'سنوي':'شهري')+' · '+j.days+' يوم من التفعيل','ok');
+  $('fresh').innerHTML='<table><tr><th>الكود</th><th></th></tr>'+j.codes.map(c=>'<tr><td class="code">'+c+'</td><td><button class="copy" data-c="'+c+'">نسخ</button></td></tr>').join('')+'</table>';
+  $('fresh').querySelectorAll('button.copy').forEach(b=>b.onclick=()=>copyCode(b.dataset.c));
+  load();
+}
+async function load(){
+  const {st,j}=await api({action:'list',token:TOK});
+  if(st!==200){$('allList').innerHTML='<span class="err">'+say(j)+'</span>';if(st===401){TOK='';sessionStorage.removeItem('ssadmin');show('login')}return}
+  if(!j.rows.length){$('allList').textContent='مفيش أكواد لسه.';return}
+  const now=Date.now();
+  $('allList').innerHTML='<table><tr><th>الكود</th><th>الباقة</th><th>أجهزة</th><th>اتفعّل</th><th>بينتهي</th><th>الحالة</th><th></th></tr>'+
+    j.rows.map(r=>{
+      const expired=r.exp&&r.exp<now;
+      const state=r.revoked?'<span class="tag off">ملغي</span>':expired?'<span class="tag off">منتهي</span>':r.devs?'<span class="tag on">مستخدم</span>':'<span class="tag">جاهز</span>';
+      return '<tr><td class="code">'+r.code+'</td><td>'+(r.plan==='y'?'سنوي':'شهري')+'</td><td>'+r.devs+'/'+r.seats+'</td><td>'+fmt(r.act)+'</td><td>'+fmt(r.exp)+'</td><td>'+state+'</td><td>'+(r.revoked?'':'<button class="copy" data-r="'+r.code+'">إلغاء</button>')+'</td></tr>';
+    }).join('')+'</table>';
+  $('allList').querySelectorAll('button[data-r]').forEach(b=>b.onclick=async()=>{
+    if(!confirm('تلغي الكود '+b.dataset.r+'؟ العميل مش هيعرف يفعّله تاني.'))return;
+    const {st}=await api({action:'revoke',token:TOK,code:b.dataset.r});
+    if(st===200)load();else msg('mNew','معرفناش نلغي الكود.','err');
+  });
+}
+$('btnInit').onclick=init;
+$('btnLogin').onclick=login;
+$('btnNew').onclick=makeCodes;
+$('btnList').onclick=load;
+$('btnOut').onclick=()=>{TOK='';sessionStorage.removeItem('ssadmin');show('login')};
+$('pw').addEventListener('keydown',e=>{if(e.key==='Enter')login()});
+boot();
+</script>
+</body>
+</html>
